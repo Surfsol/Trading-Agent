@@ -1,9 +1,13 @@
 ---
 name: moving-average-guidelines
-description: Find where price stands against the 50-day and 200-day moving averages, and the most recent cross. Use when the user asks for moving averages, a golden cross, or a death cross.
+description: Find where price related to moving agerages.
 ---
 
 # Moving-average-guidelines
+
+find the a moving average close to the current price of the stock. 
+
+## Instructions 
 
 Use simple moving averages of daily closing prices. The 50-day average is the intermediate trend. The 200-day average is the long-term trend.
 
