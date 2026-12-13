@@ -1,7 +1,13 @@
+---
 name: fibonacci-guidelines
 description: Find fibonacci retracement patterns.
+---
 
 # Fibonacci-guidelines 
+
+Find fibonacci retracement patterns for a stock. 
+
+## Instructions 
 
 Identify the lows of all pullbacks within the past 20 years.  A pullback is a downward trend for 3 or more months. Idenify all the highs associated with these pull backs and the highest point the market has been in the past 20 years. 
 

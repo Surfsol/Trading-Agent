@@ -13,6 +13,9 @@ evals/harbor-jobs/
 node_modules/
 __pycache__/
 
+# Cached daily prices.
+data/
+
 # OS / editor junk.
 .DS_Store
 Thumbs.db
