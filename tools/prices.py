@@ -1,19 +1,54 @@
 import re
-from pathlib import Path
 
 import pandas as pd
 import yfinance as yf
 from langchain.tools import tool
 
-DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+from tools.turning_points import ensure_derived, migrate_flat_cache, rebuild_symbol
+
 PRICE_COLUMNS = ["Date", "Open", "High", "Low", "Close", "Volume"]
 ACTION_COLUMNS = ["Dividends", "Stock Splits"]
 SYMBOL_PATTERN = re.compile(r"^[A-Z0-9.\-^=]+$")
 PERIOD_PATTERN = re.compile(r"^(\d+)(d|mo|y)$")
 
 
-def _cache_path(symbol: str) -> Path:
-    return DATA_DIR / f"{symbol}.csv"
+def _drop_open_session(prices: pd.DataFrame, now: pd.Timestamp | None = None) -> pd.DataFrame:
+    """Drop today's bar while the New York session is still open."""
+    if prices.empty:
+        return prices
+    if now is None:
+        now = pd.Timestamp.now(tz="America/New_York")
+    elif now.tzinfo is None:
+        now = now.tz_localize("America/New_York")
+    else:
+        now = now.tz_convert("America/New_York")
+    if now.weekday() >= 5 or now.hour >= 16:
+        return prices
+    today = now.strftime("%Y-%m-%d")
+    return prices.loc[prices["Date"].astype(str) != today].reset_index(drop=True)
+
+
+def _persist(symbol: str, prices: pd.DataFrame, now: pd.Timestamp | None = None) -> pd.DataFrame:
+    visible = _drop_open_session(prices, now)
+    if visible.empty:
+        return visible
+    _write_cache(migrate_flat_cache(symbol), visible)
+    rebuild_symbol(symbol, visible)
+    return visible
+
+
+def _load_saved(symbol: str, now: pd.Timestamp | None = None) -> pd.DataFrame:
+    path = migrate_flat_cache(symbol)
+    cached = _read_cache(path)
+    visible = _drop_open_session(cached, now)
+    if len(visible) != len(cached):
+        if visible.empty:
+            return visible
+        _write_cache(path, visible)
+        rebuild_symbol(symbol, visible)
+    else:
+        ensure_derived(symbol, visible)
+    return visible
 
 
 def _fetch(symbol: str, *, period: str | None = None, start: str | None = None) -> pd.DataFrame:
@@ -121,9 +156,10 @@ def _download_period(symbol: str, period: str) -> pd.DataFrame:
 def get_price_history(symbol: str, period: str = "25y") -> str:
     """Download daily open, high, low, close, and volume for a stock.
 
-    Saves the rows and, on a later call, downloads only the days since the
-    last saved date. The period is used for the first download and for the
-    rows returned.
+    Saves the rows in data/<symbol>/prices.csv and, on a later call, downloads
+    only the days since the last saved date. The last row is the previous
+    session's close while the New York market is open. The period is used for
+    the first download and for the rows returned.
 
     Args:
         symbol: Ticker symbol, such as AAPL.
@@ -135,18 +171,21 @@ def get_price_history(symbol: str, period: str = "25y") -> str:
     if SYMBOL_PATTERN.fullmatch(ticker) is None:
         return f"{ticker} is not a ticker symbol."
 
-    path = _cache_path(ticker)
+    path = migrate_flat_cache(ticker)
     try:
         if not path.exists():
             stored = _download_period(ticker, period)
             if stored.empty:
                 return f"No price history for {ticker} over period {period}."
-            prices = stored.loc[:, PRICE_COLUMNS]
-            _write_cache(path, prices)
+            prices = _persist(ticker, stored.loc[:, PRICE_COLUMNS])
+            if prices.empty:
+                return f"No completed session for {ticker} over period {period}."
             returned = _filter_period(prices, period)
             return _format_history(ticker, returned, len(returned), replaced=False)
 
-        cached = _read_cache(path)
+        cached = _load_saved(ticker)
+        if cached.empty:
+            return f"No completed session for {ticker} over period {period}."
         last_date = cached["Date"].iloc[-1]
         update = _prepare(_fetch(ticker, start=last_date))
         new_rows = update.loc[update["Date"] > last_date] if not update.empty else update
@@ -159,8 +198,9 @@ def get_price_history(symbol: str, period: str = "25y") -> str:
             stored = _download_period(ticker, period)
             if stored.empty:
                 return f"No price history for {ticker} over period {period}."
-            prices = stored.loc[:, PRICE_COLUMNS]
-            _write_cache(path, prices)
+            prices = _persist(ticker, stored.loc[:, PRICE_COLUMNS])
+            if prices.empty:
+                return f"No completed session for {ticker} over period {period}."
             returned = _filter_period(prices, period)
             return _format_history(ticker, returned, len(returned), replaced=True)
 
@@ -176,8 +216,10 @@ def get_price_history(symbol: str, period: str = "25y") -> str:
         combined = (
             combined.sort_values("Date").drop_duplicates("Date", keep="last").reset_index(drop=True)
         )
-        _write_cache(path, combined)
-        returned = _filter_period(combined, period)
+        prices = _persist(ticker, combined)
+        if prices.empty:
+            return f"No completed session for {ticker} over period {period}."
+        returned = _filter_period(prices, period)
         if returned.empty:
             return f"No price history for {ticker} over period {period}."
         downloaded = int(returned["Date"].isin(set(new_rows["Date"])).sum())
