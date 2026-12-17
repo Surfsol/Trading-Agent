@@ -8,3 +8,11 @@ Download daily prices with get_price_history. That updates data/<symbol>/prices.
 
 After updating prices, use data/<symbol>/turning-points.csv. Each row is a date, a price, and whether the turn is a high or a low.
 Use get_current_fib for the current comparison. It measures the latest turning point against each earlier opposite turn at 38.2%, 50%, and 61.8%.
+
+To judge whether the overall market is a bull, call get_market_regime. That classifies the S&P 500 from its own weekly closes and turning points. Keep that separate from the stock in data/<symbol>/.
+
+1. Update daily prices with get_price_history. Save up to 25 years in data/<symbol>/prices.csv. The latest price is the previous session's close.
+2. Use data/<symbol>/turning-points.csv. Each row is a date, a price, and whether the turn is a high or a low.
+3. Call get_current_fib. It compares the latest turn with each earlier opposite turn at 38.2%, 50%, and 61.8%.
+
+When judging whether the overall market is a bull, call get_market_regime. That classifies the S&P 500. Keep it separate from the stock in data/<symbol>/.
