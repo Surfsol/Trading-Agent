@@ -1,4 +1,5 @@
 # research-assistant
+using langchain academy Building and Deploying Managed Agents
 
 A Managed Deep Agent built with [`managed-deepagents`](https://github.com/langchain-ai/managed-deepagents-sdk).
 
